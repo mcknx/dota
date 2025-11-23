@@ -1,0 +1,89 @@
+:root {
+    --hp-green: linear-gradient(to right, #28801e, #3ad12a);
+    --mana-blue: linear-gradient(to right, #2c4e8f, #4671d5);
+    --hud-bg: #1a1a1a;
+    --slot-bg: #0f0f0f;
+    --border-color: #444;
+}
+
+* { box-sizing: border-box; user-select: none; }
+
+body, html {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #000;
+}
+
+#root {
+    width: 100%;
+    height: 100%;
+}
+
+#game-world {
+    position: absolute; width: 100%; height: 100%; z-index: 0; overflow: hidden;
+}
+
+.instructions {
+    position: absolute; top: 10%; width: 100%; text-align: center;
+    color: rgba(255, 255, 255, 0.7); pointer-events: none; z-index: 5;
+    text-shadow: 0 2px 4px black;
+}
+
+#hud-layer {
+    position: absolute; width: 100%; height: 100%; pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between; z-index: 10;
+}
+
+/* Top Bar */
+.top-bar { display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; pointer-events: auto; }
+.clock { background: #111; color: white; padding: 5px 15px; border: 1px solid #555; display: flex; align-items: center; gap: 10px; font-weight: bold; box-shadow: 0 0 10px rgba(0,0,0,0.8); }
+.team-score { font-size: 24px; font-weight: bold; padding: 0 20px; color: white; text-shadow: 0 0 5px black; }
+.radiant { color: #4cb94c; } .dire { color: #d14646; }
+
+/* Bottom Dashboard */
+.bottom-dashboard { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 20px 20px 20px; pointer-events: auto; }
+
+/* Minimap */
+.minimap-container { width: 220px; height: 220px; border: 4px solid #222; background: #000; margin-right: 20px; position: relative; box-shadow: 0 0 15px black; }
+.minimap-bg { width: 100%; height: 100%; background: repeating-linear-gradient(45deg, #1a2a1a, #1a2a1a 10px, #112211 10px, #112211 20px); opacity: 0.8; }
+.minimap-hero {
+    position: absolute; width: 8px; height: 8px; background: #00ff00;
+    border: 1px solid white; transform: translate(-50%, -50%);
+    top: 50%; left: 50%; box-shadow: 0 0 4px #00ff00;
+}
+
+/* Hero Panel */
+.hero-panel { display: flex; background: linear-gradient(to top, #1a1a1a, #252525); border: 2px solid #444; box-shadow: 0 0 20px black; height: 160px; }
+.hero-portrait { width: 120px; position: relative; border-right: 2px solid #333; background: #111; }
+.portrait-img { width: 100%; height: 100%; background: linear-gradient(135deg, #330000, #660000); display: flex; align-items: center; justify-content: center; color: #aa5555; font-size: 40px; }
+.hero-level { position: absolute; bottom: 5px; right: 5px; width: 30px; height: 30px; background: linear-gradient(to bottom, #ffd700, #b8860b); border-radius: 50%; border: 2px solid #222; display: flex; justify-content: center; align-items: center; font-weight: bold; color: black; z-index: 2; }
+.hero-name { position: absolute; bottom: -20px; left: 0; width: 100%; text-align: center; color: #ccc; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-shadow: 1px 1px 2px black; }
+
+/* Stats */
+.center-stats { display: flex; flex-direction: column; width: 400px; }
+.bars-container { height: 45px; background: #0a0a0a; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+.bar-row { position: relative; width: 100%; height: 50%; background: #222; }
+.bar { height: 100%; transition: width 0.2s ease-out; }
+.health-bar { background: var(--hp-green); box-shadow: 0 0 10px #28801e; }
+.mana-bar { background: var(--mana-blue); box-shadow: 0 0 10px #2c4e8f; }
+.stat-text { position: absolute; width: 100%; text-align: center; top: 50%; transform: translateY(-50%); color: white; font-size: 11px; text-shadow: 1px 1px 2px black; z-index: 2; font-family: monospace; }
+
+/* Abilities */
+.abilities-container { flex-grow: 1; display: flex; justify-content: center; align-items: center; gap: 8px; padding: 5px; background: #181818; }
+.ability { width: 55px; height: 55px; background: linear-gradient(to bottom, #444, #222); border: 2px solid #555; position: relative; cursor: pointer; transition: border-color 0.1s; box-shadow: inset 0 0 10px black; }
+.ability:active { border-color: white; transform: scale(0.95); }
+.hotkey { position: absolute; top: 2px; left: 4px; color: #ddd; font-size: 10px; font-weight: bold; text-shadow: 1px 1px 1px black; z-index: 3; }
+.ability::after { content: "⚡"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 24px; color: #666; }
+.ability.ultimate { border-color: #886600; }
+.ability.ultimate::after { content: "☠"; color: #aa8800; }
+.cooldown-overlay { position: absolute; bottom: 0; left: 0; width: 100%; height: 0%; background: rgba(0,0,0,0.85); transition: height 0.1s linear; z-index: 2; }
+
+/* Inventory */
+.inventory-panel { width: 180px; padding: 8px; border-left: 2px solid #333; display: flex; flex-direction: column; gap: 4px; background: #151515; }
+.inventory-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 4px; }
+.backpack-row { display: flex; justify-content: center; gap: 4px; margin-top: 4px; padding-top: 4px; border-top: 1px solid #333; }
+.item-slot { width: 45px; height: 32px; background: var(--slot-bg); border: 1px solid #444; display: flex; justify-content: center; align-items: center; box-shadow: inset 0 0 5px black; }
+.item-slot.backpack { height: 22px; width: 45px; border-color: #333; }
+.gold-display { text-align: right; color: #ffd700; font-weight: bold; font-size: 14px; margin-top: auto; text-shadow: 0 0 5px #b8860b; display: flex; justify-content: flex-end; align-items: center; gap: 5px; }
+
+.right-spacer { width: 220px; } 

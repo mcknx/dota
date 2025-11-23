@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Web Dota: Right Click Movement</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <style>
+        /* --- CSS (Same as before) --- */
+        :root {
+            --hp-green: linear-gradient(to right, #28801e, #3ad12a);
+            --mana-blue: linear-gradient(to right, #2c4e8f, #4671d5);
+            --hud-bg: #1a1a1a;
+            --slot-bg: #0f0f0f;
+            --border-color: #444;
+        }
+
+        * { box-sizing: border-box; user-select: none; }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%; overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #000;
+        }
+
+        #game-world {
+            position: absolute; width: 100%; height: 100%; z-index: 0; overflow: hidden;
+        }
+        
+        .instructions {
+            position: absolute; top: 10%; width: 100%; text-align: center;
+            color: rgba(255, 255, 255, 0.7); pointer-events: none; z-index: 5;
+            text-shadow: 0 2px 4px black;
+        }
+
+        #hud-layer {
+            position: absolute; width: 100%; height: 100%; pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between; z-index: 10;
+        }
+
+        /* Top Bar */
+        .top-bar { display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; pointer-events: auto; }
+        .clock { background: #111; color: white; padding: 5px 15px; border: 1px solid #555; display: flex; align-items: center; gap: 10px; font-weight: bold; box-shadow: 0 0 10px rgba(0,0,0,0.8); }
+        .team-score { font-size: 24px; font-weight: bold; padding: 0 20px; color: white; text-shadow: 0 0 5px black; }
+        .radiant { color: #4cb94c; } .dire { color: #d14646; }
+
+        /* Bottom Dashboard */
+        .bottom-dashboard { display: flex; justify-content: space-between; align-items: flex-end; padding: 0 20px 20px 20px; pointer-events: auto; }
+
+        /* Minimap */
+        .minimap-container { width: 220px; height: 220px; border: 4px solid #222; background: #000; margin-right: 20px; position: relative; box-shadow: 0 0 15px black; }
+        .minimap-bg { width: 100%; height: 100%; background: repeating-linear-gradient(45deg, #1a2a1a, #1a2a1a 10px, #112211 10px, #112211 20px); opacity: 0.8; }
+        #minimap-hero {
+            position: absolute; width: 8px; height: 8px; background: #00ff00;
+            border: 1px solid white; transform: translate(-50%, -50%);
+            top: 50%; left: 50%; box-shadow: 0 0 4px #00ff00;
+        }
+
+        /* Hero Panel */
+        .hero-panel { display: flex; background: linear-gradient(to top, #1a1a1a, #252525); border: 2px solid #444; box-shadow: 0 0 20px black; height: 160px; }
+        .hero-portrait { width: 120px; position: relative; border-right: 2px solid #333; background: #111; }
+        .portrait-img { width: 100%; height: 100%; background: linear-gradient(135deg, #330000, #660000); display: flex; align-items: center; justify-content: center; color: #aa5555; font-size: 40px; }
+        .hero-level { position: absolute; bottom: 5px; right: 5px; width: 30px; height: 30px; background: linear-gradient(to bottom, #ffd700, #b8860b); border-radius: 50%; border: 2px solid #222; display: flex; justify-content: center; align-items: center; font-weight: bold; color: black; z-index: 2; }
+        .hero-name { position: absolute; bottom: -20px; left: 0; width: 100%; text-align: center; color: #ccc; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; text-shadow: 1px 1px 2px black; }
+
+        /* Stats */
+        .center-stats { display: flex; flex-direction: column; width: 400px; }
+        .bars-container { height: 45px; background: #0a0a0a; padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+        .bar-row { position: relative; width: 100%; height: 50%; background: #222; }
+        .bar { height: 100%; transition: width 0.2s ease-out; }
+        .health-bar { background: var(--hp-green); box-shadow: 0 0 10px #28801e; }
+        .mana-bar { background: var(--mana-blue); box-shadow: 0 0 10px #2c4e8f; }
+        .stat-text { position: absolute; width: 100%; text-align: center; top: 50%; transform: translateY(-50%); color: white; font-size: 11px; text-shadow: 1px 1px 2px black; z-index: 2; font-family: monospace; }
+
+        /* Abilities */
+        .abilities-container { flex-grow: 1; display: flex; justify-content: center; align-items: center; gap: 8px; padding: 5px; background: #181818; }
+        .ability { width: 55px; height: 55px; background: linear-gradient(to bottom, #444, #222); border: 2px solid #555; position: relative; cursor: pointer; transition: border-color 0.1s; box-shadow: inset 0 0 10px black; }
+        .ability:active { border-color: white; transform: scale(0.95); }
+        .hotkey { position: absolute; top: 2px; left: 4px; color: #ddd; font-size: 10px; font-weight: bold; text-shadow: 1px 1px 1px black; z-index: 3; }
+        .ability::after { content: "⚡"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 24px; color: #666; }
+        .ability.ultimate { border-color: #886600; }
+        .ability.ultimate::after { content: "☠"; color: #aa8800; }
+        .cooldown-overlay { position: absolute; bottom: 0; left: 0; width: 100%; height: 0%; background: rgba(0,0,0,0.85); transition: height 0.1s linear; z-index: 2; }
+
+        /* Inventory */
+        .inventory-panel { width: 180px; padding: 8px; border-left: 2px solid #333; display: flex; flex-direction: column; gap: 4px; background: #151515; }
+        .inventory-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); gap: 4px; }
+        .backpack-row { display: flex; justify-content: center; gap: 4px; margin-top: 4px; padding-top: 4px; border-top: 1px solid #333; }
+        .item-slot { width: 45px; height: 32px; background: var(--slot-bg); border: 1px solid #444; display: flex; justify-content: center; align-items: center; box-shadow: inset 0 0 5px black; }
+        .item-slot.backpack { height: 22px; width: 45px; border-color: #333; }
+        .gold-display { text-align: right; color: #ffd700; font-weight: bold; font-size: 14px; margin-top: auto; text-shadow: 0 0 5px #b8860b; display: flex; justify-content: flex-end; align-items: center; gap: 5px; }
+
+        .right-spacer { width: 220px; } 
+    </style>
+</head>
+<body>
+
+    <!-- 3D Game World Container -->
+    <div id="game-world"></div>
+    
+    <div class="instructions">
+        <h2><span style="color:#00ff00">RIGHT CLICK</span> ON THE GROUND TO MOVE</h2>
+        <h3>PRESS SPACE TO TAKE DAMAGE</h3>
+    </div>
+
+    <!-- HUD Layer -->
+    <div id="hud-layer">
+        
+        <div class="top-bar">
+            <div class="team-score radiant">12</div>
+            <div class="clock"><span id="game-time">05:30</span><div class="day-night-icon">☀</div></div>
+            <div class="team-score dire">15</div>
+        </div>
+
+        <div class="bottom-dashboard">
+            <div class="minimap-container">
+                <div class="minimap-bg"></div>
+                <div id="minimap-hero"></div>
+            </div>
+
+            <div class="hero-panel">
+                <div class="hero-portrait">
+                    <div class="portrait-img">?</div>
+                    <div class="hero-level">15</div>
+                    <div class="hero-name">Shadow Fiend</div>
+                </div>
+
+                <div class="center-stats">
+                    <div class="bars-container">
+                        <div class="bar-row"><div class="stat-text" id="hp-text">1250 / 2200</div><div class="bar health-bar" id="hp-bar" style="width: 60%;"></div></div>
+                        <div class="bar-row"><div class="stat-text" id="mana-text">450 / 800</div><div class="bar mana-bar" id="mana-bar" style="width: 85%;"></div></div>
+                    </div>
+                    <div class="abilities-container">
+                        <div class="ability" data-key="q"><span class="hotkey">Q</span><div class="cooldown-overlay"></div></div>
+                        <div class="ability" data-key="w"><span class="hotkey">W</span><div class="cooldown-overlay"></div></div>
+                        <div class="ability passive" data-key="e"><span class="hotkey">E</span></div>
+                        <div class="ability ultimate" data-key="r"><span class="hotkey">R</span><div class="cooldown-overlay"></div></div>
+                    </div>
+                </div>
+
+                <div class="inventory-panel">
+                    <div class="inventory-grid"><div class="item-slot"><span style="color:#d44; font-size:10px;">STR</span></div><div class="item-slot"><span style="color:#4d4; font-size:10px;">AGI</span></div><div class="item-slot"></div><div class="item-slot"></div><div class="item-slot"></div><div class="item-slot"></div></div>
+                    <div class="backpack-row"><div class="item-slot backpack"></div><div class="item-slot backpack"></div><div class="item-slot backpack"></div></div>
+                    <div class="gold-display"><span>⚱</span> 2,450</div>
+                </div>
+            </div>
+            <div class="right-spacer"></div>
+        </div>
+    </div>
+
+    <script>
+        /* ------------------------------------------------
+           PART 1: THREE.JS SCENE & CLICK MOVEMENT
+           ------------------------------------------------ */
+        
+        const container = document.getElementById('game-world');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x222222);
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 50, 40); // High angle
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        container.appendChild(renderer.domElement);
+
+        // Lights
+        scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(20, 50, 20);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // Ground
+        const mapSize = 50;
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(mapSize, mapSize),
+            new THREE.MeshStandardMaterial({ color: 0x334433, side: THREE.DoubleSide })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+        scene.add(new THREE.GridHelper(mapSize, 20, 0x555555, 0x444444));
+
+        // Hero
+        const hero = new THREE.Mesh(
+            new THREE.BoxGeometry(2, 4, 2),
+            new THREE.MeshStandardMaterial({ color: 0xff0000 })
+        );
+        hero.position.y = 2; 
+        hero.castShadow = true;
+        scene.add(hero);
+
+        // CLICK MARKER (The Green Ring)
+        // Initialized as invisible, moved when clicked
+        const markerGeo = new THREE.RingGeometry(1, 1.2, 32);
+        const markerMat = new THREE.MeshBasicMaterial({ color: 0x00ff00, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+        const clickMarker = new THREE.Mesh(markerGeo, markerMat);
+        clickMarker.rotation.x = -Math.PI / 2; // Lay flat
+        clickMarker.position.y = 0.1; // Slightly above ground to prevent flickering
+        scene.add(clickMarker);
+
+
+        /* ------------------------------------------------
+           MOVEMENT LOGIC (RAYCASTING)
+           ------------------------------------------------ */
+        
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        
+        let targetPosition = null;
+        let moveSpeed = 0.4;
+
+        // Prevent default Right Click Menu
+        window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // Listen for Mouse Click
+        window.addEventListener('mousedown', (event) => {
+            // 0 = Left Click, 2 = Right Click
+            if (event.button === 2) {
+                
+                // 1. Calculate mouse position in normalized device coordinates (-1 to +1)
+                mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+                // 2. Cast ray from camera
+                raycaster.setFromCamera(mouse, camera);
+
+                // 3. See what it hit (we only care about the ground)
+                const intersects = raycaster.intersectObject(ground);
+
+                if (intersects.length > 0) {
+                    // We found the point on the ground!
+                    const point = intersects[0].point;
+                    
+                    // Set target for the hero
+                    targetPosition = new THREE.Vector3(point.x, 2, point.z);
+                    
+                    // Show Visual Animation
+                    showClickMarker(point.x, point.z);
+                }
+            }
+        });
+
+        function showClickMarker(x, z) {
+            clickMarker.position.set(x, 0.1, z);
+            clickMarker.scale.set(0.5, 0.5, 0.5);
+            clickMarker.material.opacity = 1;
+        }
+
+        function animateClickMarker() {
+            if (clickMarker.material.opacity > 0) {
+                // Expand
+                clickMarker.scale.x += 0.05;
+                clickMarker.scale.y += 0.05;
+                // Fade out
+                clickMarker.material.opacity -= 0.04;
+            }
+        }
+
+
+        /* ------------------------------------------------
+           GAME LOOP
+           ------------------------------------------------ */
+        const minimapDot = document.getElementById('minimap-hero');
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 1. Move Hero Logic
+            if (targetPosition) {
+                // Direction vector from Hero to Target
+                const direction = new THREE.Vector3().subVectors(targetPosition, hero.position);
+                const distance = direction.length();
+
+                if (distance > 0.2) {
+                    direction.normalize(); // Make length 1
+                    
+                    // Face the target
+                    hero.lookAt(targetPosition);
+                    
+                    // Move
+                    hero.position.add(direction.multiplyScalar(moveSpeed));
+                    
+                    // Camera Follow (Optional - Smooth)
+                    camera.position.x += (hero.position.x * 0.5 - camera.position.x) * 0.1;
+                    camera.lookAt(hero.position.x, 0, hero.position.z);
+
+                } else {
+                    // We arrived
+                    targetPosition = null;
+                }
+            }
+
+            // 2. Minimap Logic
+            const limit = mapSize / 2;
+            const xPercent = ((hero.position.x + limit) / mapSize) * 100;
+            const zPercent = ((hero.position.z + limit) / mapSize) * 100;
+            minimapDot.style.left = `${xPercent}%`;
+            minimapDot.style.top = `${zPercent}%`;
+
+            // 3. Animation Effects
+            animateClickMarker();
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+        
+        // Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+
+        /* ------------------------------------------------
+           PART 2: HUD LOGIC (Stats & Skills)
+           ------------------------------------------------ */
+        const gameState = {
+            hp: 1250, maxHp: 2200,
+            mana: 450, maxMana: 800,
+            skills: {
+                q: { cooldown: 3000, onCooldown: false },
+                w: { cooldown: 5000, onCooldown: false },
+                e: { cooldown: 0, onCooldown: false },    
+                r: { cooldown: 10000, onCooldown: false }
+            }
+        };
+
+        const hpBar = document.getElementById('hp-bar');
+        const hpText = document.getElementById('hp-text');
+        const abilities = document.querySelectorAll('.ability');
+
+        function initHUD() {
+            updateStats();
+            setupHotkeys();
+        }
+
+        function updateStats() {
+            const hpPercent = (gameState.hp / gameState.maxHp) * 100;
+            hpBar.style.width = `${hpPercent}%`;
+            hpText.innerText = `${Math.floor(gameState.hp)} / ${gameState.maxHp}`;
+            setInterval(() => {
+                if(gameState.hp < gameState.maxHp) {
+                    gameState.hp = Math.min(gameState.hp + 4, gameState.maxHp);
+                    const pct = (gameState.hp / gameState.maxHp) * 100;
+                    hpBar.style.width = `${pct}%`;
+                    hpText.innerText = `${Math.floor(gameState.hp)} / ${gameState.maxHp}`;
+                }
+            }, 100);
+        }
+
+        function setupHotkeys() {
+            window.addEventListener('keydown', (e) => {
+                const key = e.key.toLowerCase();
+                if (['q', 'w', 'r'].includes(key)) castAbility(key);
+                if (key === ' ') takeDamage(300);
+            });
+            abilities.forEach(ab => {
+                ab.addEventListener('click', () => {
+                    const key = ab.getAttribute('data-key');
+                    if(key && key !== 'e') castAbility(key);
+                });
+            });
+        }
+
+        function takeDamage(amount) {
+            gameState.hp = Math.max(0, gameState.hp - amount);
+            const hpPercent = (gameState.hp / gameState.maxHp) * 100;
+            hpBar.style.width = `${hpPercent}%`;
+            hpText.innerText = `${Math.floor(gameState.hp)} / ${gameState.maxHp}`;
+            document.body.style.boxShadow = "inset 0 0 50px red";
+            setTimeout(() => document.body.style.boxShadow = "none", 100);
+        }
+
+        function castAbility(key) {
+            const skill = gameState.skills[key];
+            if (skill.onCooldown) return;
+            skill.onCooldown = true;
+            const abilityEl = document.querySelector(`.ability[data-key="${key}"]`);
+            const overlay = abilityEl.querySelector('.cooldown-overlay');
+            let timeLeft = skill.cooldown;
+            const step = 50;
+            overlay.style.height = '100%';
+            abilityEl.style.filter = 'grayscale(100%)';
+            const interval = setInterval(() => {
+                timeLeft -= step;
+                const pct = (timeLeft / skill.cooldown) * 100;
+                overlay.style.height = `${pct}%`;
+                if (timeLeft <= 0) {
+                    clearInterval(interval);
+                    skill.onCooldown = false;
+                    abilityEl.style.filter = 'grayscale(0%)';
+                }
+            }, step);
+        }
+
+        initHUD();
+    </script>
+</body>
+</html>
